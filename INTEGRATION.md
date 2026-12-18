@@ -30,7 +30,7 @@
 | `path` | 上传返回的 `path`（也可以直接传 multipart `file`） |
 | `task_id` | 可选；来自 `/api/tasks/new` 或已有任务 |
 | `sheet` | 可选；Excel 工作表名，空则自动 |
-| `unit_kw`、`project_code`、`date`、`dept`、`manager`、`user`、`location` | 可选；项目参数（`date` 用 `YYYY-MM-DD`），同一次解析时传给各组预览 |
+| `unit_kw`、`project_code`、`date`、`dept`、`use_dept`、`manager`、`user`、`location` | 可选；项目参数（`date` 用 `YYYY-MM-DD`），同一次解析时传给各组预览。`dept`=管理部门；`use_dept`=使用部门（留空时用源表识别值，否则同管理部门） |
 
 返回的关键字段：
 
@@ -86,7 +86,7 @@
 | `GET /api/tasks` | 任务摘要列表（`id`、`name`、`status`、`unit_kw`、`item_count`、`generated_count` 等） |
 | `POST /api/tasks/new`（JSON `{}`） | 新建空白对话，返回 `id` + 更新后的列表 |
 | `GET /api/tasks/{task_id}` | 任务完整加载：解析、分组、聊天、生成文件等；已上传文件丢失时返回 404 |
-| `POST /api/tasks/params`（JSON） | `{task_id, params:{unit_kw,project_code,date,dept,manager,user,location}}`，参数自动保存 |
+| `POST /api/tasks/params`（JSON） | `{task_id, params:{unit_kw,project_code,date,dept,use_dept,manager,user,location}}`，参数自动保存 |
 | `POST /api/tasks/rename`（JSON） | `{task_id, name}` |
 | `POST /api/tasks/delete`（JSON） | `{task_id}`；同时清理该任务上传文件、生成文件 |
 | `POST /api/tasks/delete_many`（JSON） | `{task_ids:[...]}`；页面已不暴露入口，接口保留 |

@@ -498,7 +498,9 @@ def parse_any(path, sheet=None):
         }]
         try:
             from openpyxl import load_workbook
-            parsed["sheets"] = load_workbook(path, read_only=True).sheetnames
+            wb = load_workbook(path, read_only=True)
+            parsed["sheets"] = wb.sheetnames
+            wb.close()
         except Exception:
             parsed["sheets"] = []
     elif ext == ".pdf" or ext in IMAGE_EXT:

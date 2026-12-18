@@ -299,7 +299,8 @@ def _ai_extract_template_fields(tid, rows, parsed, params, tpl_info):
     project_ctx = {
         "单位": params.get("unit_name") or params.get("unit_kw"),
         "项目代码": params.get("project_code"), "日期": params.get("date"),
-        "部门": params.get("dept"), "管理人": params.get("manager"),
+        "部门": params.get("dept"), "使用部门": params.get("use_dept"),
+        "管理人": params.get("manager"),
         "使用人": params.get("user"), "存放地点": params.get("location"),
     }
     project_ctx = {k: v for k, v in project_ctx.items() if v not in (None, "")}
@@ -364,7 +365,7 @@ def _ai_extract_template_fields(tid, rows, parsed, params, tpl_info):
                 r["_ai_fields"].append(k)
 
 
-def prepare_card(parsed, *, project_code=None, date=None, dept=None, manager=None,
+def prepare_card(parsed, *, project_code=None, date=None, dept=None, use_dept=None, manager=None,
                  user=None, location=None, price_note=True, class_overrides=None,
                  unit_name=None, template_id="device", auto_classify=True):
     """把解析结果整理成信息卡行：相同物品（名称/规格/单位/单价一致）合并数量与原值，不强行拆成数量1；并生成待补全清单。"""
@@ -376,7 +377,8 @@ def prepare_card(parsed, *, project_code=None, date=None, dept=None, manager=Non
     manager_v = manager or pj.get("manager")
     user_v = user or pj.get("user")
     location_v = location or pj.get("location")
-    use_dept_v = pj.get("dept") or dept_v   # 历史做法：无使用部门时填与管理部门相同
+    # 手动填写优先级最高；其次用源表识别到的使用部门；都没有时沿用历史做法=管理部门。
+    use_dept_v = use_dept or pj.get("dept") or dept_v
 
     project_missing = []
     for label, v in (("取得/验收日期", date_v), ("管理部门", dept_v), ("管理人", manager_v),
@@ -856,7 +858,7 @@ def _apply_item_override(r, overrides_map):
         r["_template_override"] = forced
 
 
-def prepare_groups(parsed, *, project_code=None, date=None, dept=None, manager=None,
+def prepare_groups(parsed, *, project_code=None, date=None, dept=None, use_dept=None, manager=None,
                    user=None, location=None, price_note=True, class_overrides=None,
                    unit_name=None, item_overrides=None, field_overrides=None):
     """按资产分类判定模板 → 拆分物品 → 每个模板生成一组信息卡行和缺项。"""
@@ -886,7 +888,7 @@ def prepare_groups(parsed, *, project_code=None, date=None, dept=None, manager=N
     tids = [tid for tid in template_registry.ordered_ids() if tid in buckets]
     tids += [tid for tid in buckets if tid not in tids]
     groups, all_items, all_entries = [], [], []
-    params_ctx = {"project_code": project_code, "date": date, "dept": dept,
+    params_ctx = {"project_code": project_code, "date": date, "dept": dept, "use_dept": use_dept,
                   "manager": manager, "user": user, "location": location,
                   "unit_name": unit_name}
     for tid in tids:
@@ -901,7 +903,7 @@ def prepare_groups(parsed, *, project_code=None, date=None, dept=None, manager=N
         if tinfo:
             _ai_extract_template_fields(tid, buckets[tid], parsed, params_ctx, tinfo)
         _apply_field_overrides(buckets[tid], field_overrides)
-        prep = prepare_card(subset, project_code=project_code, date=date, dept=dept,
+        prep = prepare_card(subset, project_code=project_code, date=date, dept=dept, use_dept=use_dept,
                             manager=manager, user=user, location=location,
                             price_note=price_note, class_overrides=class_overrides,
                             unit_name=unit_name, template_id=tid, auto_classify=False)
@@ -926,7 +928,7 @@ def prepare_groups(parsed, *, project_code=None, date=None, dept=None, manager=N
     if unassigned:
         subset = dict(parsed)
         subset["rows"] = unassigned
-        prep = prepare_card(subset, project_code=project_code, date=date, dept=dept,
+        prep = prepare_card(subset, project_code=project_code, date=date, dept=dept, use_dept=use_dept,
                             manager=manager, user=user, location=location,
                             price_note=price_note, class_overrides=class_overrides,
                             unit_name=unit_name, template_id="device", auto_classify=False)
@@ -961,12 +963,12 @@ def prepare_groups(parsed, *, project_code=None, date=None, dept=None, manager=N
             "fee_rows": fee_entries, "bundles": bundles}
 
 
-def build_card(input_path, out_name, *, project_code=None, date=None, dept=None, manager=None,
+def build_card(input_path, out_name, *, project_code=None, date=None, dept=None, use_dept=None, manager=None,
                user=None, location=None, price_note=True, sheet=None, template_path=None,
                sheet_name=None, class_overrides=None, unit_name=None):
     """生成设备及家具信息卡。返回 {out_path, rows, missing, warnings, validation, parse}。"""
     parsed = parse_any(input_path, sheet=sheet)
-    prepared = prepare_card(parsed, project_code=project_code, date=date, dept=dept,
+    prepared = prepare_card(parsed, project_code=project_code, date=date, dept=dept, use_dept=use_dept,
                             manager=manager, user=user, location=location,
                             price_note=price_note, class_overrides=class_overrides,
                             unit_name=unit_name)

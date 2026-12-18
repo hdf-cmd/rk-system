@@ -101,7 +101,7 @@ requirements.txt
 页面和 API 同源，对接不需要驱动页面，直接调 HTTP JSON API。典型流程：
 
 1. `POST /api/upload`（multipart `file`）→ `{path, name, size}`；
-2. `POST /api/parse`（表单含 `path`、可选 `sheet`/`task_id`/`unit_kw`/`project_code`/`date`/`dept`/`manager`/`user`/`location`）→ 解析物品、分组、缺项、`task_id`；
+2. `POST /api/parse`（表单含 `path`、可选 `sheet`/`task_id`/`unit_kw`/`project_code`/`date`/`dept`/`use_dept`/`manager`/`user`/`location`）→ 解析物品、分组、缺项、`task_id`；
 3. `POST /api/preview`（同上）→ 每张模板最终行预览（只读）；
 4. `POST /api/generate`（同上）→ 生成 Excel，返回 `generated[]`，每张卡的下载地址是 `GET /download/{id}`。
 

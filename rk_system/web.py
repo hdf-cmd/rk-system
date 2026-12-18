@@ -31,7 +31,7 @@ PORT = int(os.environ.get("RK_PORT", "8765"))
 JOBS = {}   # job_id -> {out_path, name}
 UPLOAD_NAMES = {}   # path -> 原始文件名
 UPLOAD_FILES = {}   # path -> {name, stem, size}
-PARAM_KEYS = ("unit_kw", "project_code", "date", "dept", "manager", "user", "location")
+PARAM_KEYS = ("unit_kw", "project_code", "date", "dept", "use_dept", "manager", "user", "location")
 
 
 def _parse_multipart(body, boundary):
@@ -228,10 +228,10 @@ def _blank_task_payload(task):
 AI_SYSTEM = (
     "你是“入库信息卡自动回填系统”的工作台助手，服务对象是学校资产入库经办人。"
     "请完成两件事：1) 根据用户当前消息和任务上下文回答；2) 如果用户在“当前这条用户消息”里明确给出了本任务的项目参数"
-    "（项目代码、日期、部门、管理人、使用人、存放地点、单位），把这些值提取到 params；"
+    "（项目代码、日期、管理部门、使用部门、管理人、使用人、存放地点、单位），把这些值提取到 params；"
     "不要从上下文/历史消息推测或编造学校未提供的信息。"
     "只输出一个 JSON 对象，不要代码块、不要多余解释，格式："
-    '{"reply":"给用户的简洁中文回答","params":{"project_code":null,"date":null,"dept":null,"manager":null,'
+    '{"reply":"给用户的简洁中文回答","params":{"project_code":null,"date":null,"dept":null,"use_dept":null,"manager":null,'
     '"user":null,"location":null,"unit_kw":null}}。'
     "reply 控制在 400 字以内、必要时用短列表，涉及国标分类/金额/日期等要提醒人工复核；"
     "params 没有提到的字段填 null；date 用 YYYY-MM-DD；项目代码用字符串（21 位或 4403）。"
@@ -242,6 +242,7 @@ AI_PARAM_KEYMAP = {
     "date": "date", "日期": "date", "取得日期": "date", "验收日期": "date",
     "到货日期": "date", "取得/验收日期": "date",
     "dept": "dept", "管理部门": "dept", "部门": "dept",
+    "use_dept": "use_dept", "使用部门": "use_dept",
     "manager": "manager", "管理人": "manager", "管理责任人": "manager",
     "user": "user", "使用人": "user",
     "location": "location", "存放地点": "location", "地点": "location",
@@ -296,7 +297,7 @@ def _task_context(task):
     parsed = parse_any(task["upload_path"], sheet=task.get("sheet"))
     params = task.get("params") or {}
     prep = prepare_groups(parsed, project_code=params.get("project_code") or None,
-                          date=params.get("date") or None, dept=params.get("dept") or None,
+                          date=params.get("date") or None, dept=params.get("dept") or None, use_dept=params.get("use_dept") or None,
                           manager=params.get("manager") or None, user=params.get("user") or None,
                           location=params.get("location") or None, unit_name=params.get("unit_kw") or None,
                           item_overrides=task.get("item_overrides") or {},
@@ -304,11 +305,12 @@ def _task_context(task):
     lines = [f"当前任务文件：{task.get('name')}",
               f"解析源表行数：{len(parsed.get('rows', []))}；合并后物品数：{prep.get('total_items', 0)}"]
     vals = {"project_code": params.get("project_code"), "date": params.get("date"),
-            "dept": params.get("dept"), "manager": params.get("manager"),
+            "dept": params.get("dept"), "use_dept": params.get("use_dept"),
+            "manager": params.get("manager"),
             "location": params.get("location")}
     lines.append("单位关键字：" + (params.get("unit_kw") or "（未填）"))
     for key, label in (("project_code", "项目代码"), ("date", "日期"), ("dept", "管理部门"),
-                       ("manager", "管理人"), ("location", "存放地点")):
+                       ("use_dept", "使用部门"), ("manager", "管理人"), ("location", "存放地点")):
         v = vals.get(key)
         lines.append(f"{label}：{v if v not in (None, '') else '（未填）'}")
     groups = prep.get("groups") or []
@@ -557,12 +559,13 @@ body.dark .ctx-menu button:hover{background:#4a2626;color:#ffb4ab}
   <label>项目代码 <input id="project_code" placeholder="21 位 或 4403"></label>
   <label>取得/验收日期 <input id="date" type="date"></label>
   <label>管理部门 <input id="dept"></label>
+  <label>使用部门 <input id="use_dept" placeholder="留空同管理部门"></label>
   <label>管理人 <input id="manager"></label>
   <label>使用人 <input id="user" placeholder="公用"></label>
   <label>存放地点 <input id="location"></label>
   <span id="depts" class="hint"></span><span id="params_status" class="hint"></span></div>
   <div class="row" style="margin-top:4px"><button class="small sec" type="button" onclick="focusAiParams()">AI帮我填参数</button><span class="hint">会打开右侧聊天框的参数模板，补充后点发送</span></div>
-  <div class="hint" style="margin-top:4px">填写提示：项目代码来自单位台账或学校提供；日期/管理部门/管理人/存放地点由学校确认；使用人一般填“公用”。也可以把了解到的信息直接发给右侧 AI 助手，让它填入这些输入框。</div>
+  <div class="hint" style="margin-top:4px">填写提示：项目代码来自单位台账或学校提供；日期/管理部门/使用部门/管理人/存放地点由学校确认；使用部门留空时默认同管理部门；使用人一般填“公用”。也可以把了解到的信息直接发给右侧 AI 助手，让它填入这些输入框。</div>
   <div class="hint" style="margin-top:4px">资产分类标准清单（国标2022，仅末级分类）：<a href="/files/classification.xlsx" target="_blank">下载资产分类清单.xlsx</a></div></div>
 
 <div class="card"><h2>③ 生成信息卡（复制原模板回填，样式不变）</h2>
@@ -908,13 +911,13 @@ async function copyMissing(btn){
 }
 function collectParams(){
   const o={};
-  for(const k of ['unit_kw','project_code','date','dept','manager','user','location'])o[k]=document.getElementById(k).value.trim();
+  for(const k of ['unit_kw','project_code','date','dept','use_dept','manager','user','location'])o[k]=document.getElementById(k).value.trim();
   return o;
 }
 function paramsStaleNow(){
   if(!lastJobs||!lastJobs.length||!generatedParams)return false;
   const cur=collectParams();
-  return ['unit_kw','project_code','date','dept','manager','user','location'].some(
+  return ['unit_kw','project_code','date','dept','use_dept','manager','user','location'].some(
     k=>(cur[k]||'')!==(generatedParams[k]||''));
 }
 function updateParamsStaleStatus(){
@@ -1090,7 +1093,7 @@ function renderParse(r){
   if(r.files&&r.files.length)html+=`<details><summary>列映射 / 表头</summary><pre class="preview">${esc(JSON.stringify({mapping:r.mapping,header_row:r.header_row},null,1))}</pre></details>`;
   document.getElementById('preview_wrap').innerHTML=html;
   if(r.project){
-    const map={mgmt_dept:'dept',manager:'manager',user:'user',location:'location',date:'date'};
+    const map={mgmt_dept:'dept',dept:'use_dept',manager:'manager',user:'user',location:'location',date:'date'};
     for(const [pk,id] of Object.entries(map)){const el=document.getElementById(id);if(r.project[pk]&&!el.value)el.value=String(r.project[pk]).slice(0,10);}
   }
   return items;
@@ -1454,7 +1457,7 @@ function resetCenter(){
   isBlankSession=false;
   const ps=document.getElementById('params_status');if(ps)ps.textContent='';
   const fi=document.getElementById('file');if(fi)fi.value='';
-  for(const id of ['unit_kw','project_code','date','dept','manager','user','location']){
+  for(const id of ['unit_kw','project_code','date','dept','use_dept','manager','user','location']){
     const el=document.getElementById(id);if(el)el.value='';
   }
   setUploadedUI(null);
@@ -1603,7 +1606,7 @@ async function loadTask(id){
       resetCenter();
       currentTaskId=id;uploadPath=null;lastJob=null;lastJobs=[];generatedParams=null;isBlankSession=true;droppedFile=null;
       const bp=r.params||{};
-      for(const k of ['unit_kw','project_code','date','dept','manager','user','location']){
+      for(const k of ['unit_kw','project_code','date','dept','use_dept','manager','user','location']){
         if(k in bp){const el=document.getElementById(k);if(el)el.value=bp[k]||'';}
       }
       document.getElementById('fname').textContent='新对话：把学校资料拖到上方，或点击选择文件';
@@ -1623,10 +1626,10 @@ async function loadTask(id){
     document.getElementById('dropzone').classList.add('uploaded');
     setAiTaskLabel(r.task_name||uploadedName);
     const params=r.params||{};
-    for(const id of ['unit_kw','project_code','date','dept','manager','user','location']){
+    for(const id of ['unit_kw','project_code','date','dept','use_dept','manager','user','location']){
       const el=document.getElementById(id);if(el)el.value='';
     }
-    for(const k of ['unit_kw','project_code','date','dept','manager','user','location']){
+    for(const k of ['unit_kw','project_code','date','dept','use_dept','manager','user','location']){
       if(k in params){const el=document.getElementById(k);if(el)el.value=params[k]||'';}
     }
     const proj=r.project||{};
@@ -1720,7 +1723,7 @@ async function testModel(){
   }catch(e){msg.textContent='连接失败：'+e.message;}
 }
 // ---------------- 工作台：AI 助手 ----------------
-const AI_FIELD_LABELS={project_code:'项目代码',date:'取得/验收日期',dept:'管理部门',manager:'管理人',user:'使用人',location:'存放地点',unit_kw:'单位关键字'};
+const AI_FIELD_LABELS={project_code:'项目代码',date:'取得/验收日期',dept:'管理部门',use_dept:'使用部门',manager:'管理人',user:'使用人',location:'存放地点',unit_kw:'单位关键字'};
 function setAiTaskLabel(name){
   document.getElementById('ai_task_label').textContent='当前对话：'+(name||'未选择');
 }
@@ -1784,7 +1787,7 @@ function aiQuick(kind){
 }
 function focusAiParams(){
   const el=document.getElementById('ai_input');
-  const tpl='请提取以下项目参数：\\n项目代码：\\n日期（YYYY-MM-DD）：\\n管理部门：\\n管理人：\\n使用人：公用\\n存放地点：\\n单位：';
+  const tpl='请提取以下项目参数：\\n项目代码：\\n日期（YYYY-MM-DD）：\\n管理部门：\\n使用部门：\\n管理人：\\n使用人：公用\\n存放地点：\\n单位：';
   if(!el.value.trim()||confirm('聊天输入框已有内容，是否替换为参数模板？'))el.value=tpl;
   el.focus();el.scrollIntoView({block:'center'});
   log('请在右侧聊天框补充参数后点击发送');
@@ -1801,7 +1804,7 @@ drop.addEventListener('drop',e=>{
  setFile(files[0]);parseFile();
 });
 bindToolDrop('pdf');bindToolDrop('ocr');
-for(const id of ['unit_kw','project_code','date','dept','manager','user','location']){
+for(const id of ['unit_kw','project_code','date','dept','use_dept','manager','user','location']){
   const el=document.getElementById(id);
   if(el){el.addEventListener('input',scheduleParamSave);el.addEventListener('change',scheduleParamSave);}
 }
@@ -2108,7 +2111,7 @@ class Handler(BaseHTTPRequestHandler):
                 parsed = parse_any(upload_path, sheet=task.get("sheet"))
                 params = task.get("params") or {}
                 prep = prepare_groups(parsed, project_code=params.get("project_code") or None,
-                                      date=params.get("date") or None, dept=params.get("dept") or None,
+                                      date=params.get("date") or None, dept=params.get("dept") or None, use_dept=params.get("use_dept") or None,
                                       manager=params.get("manager") or None, user=params.get("user") or None,
                                       location=params.get("location") or None,
                                       unit_name=params.get("unit_kw") or None,
@@ -2182,7 +2185,7 @@ class Handler(BaseHTTPRequestHandler):
                 field_ov = (task.get("field_overrides") or {}) if same_file else {}
                 parsed = parse_any(path, sheet=sheet)
                 prep = prepare_groups(parsed, project_code=params["project_code"] or None,
-                                      date=params["date"] or None, dept=params["dept"] or None,
+                                      date=params["date"] or None, dept=params["dept"] or None, use_dept=params["use_dept"] or None,
                                       manager=params["manager"] or None, user=params["user"] or None,
                                       location=params["location"] or None, unit_name=unit_kw or None,
                                       item_overrides=item_ov, field_overrides=field_ov)
@@ -2217,7 +2220,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not parsed.get("rows"):
                     return self._json({"error": "未识别到可入库的物品，无法预览"}, 400)
                 prep = prepare_groups(parsed, project_code=params["project_code"] or None,
-                                      date=params["date"] or None, dept=params["dept"] or None,
+                                      date=params["date"] or None, dept=params["dept"] or None, use_dept=params["use_dept"] or None,
                                       manager=params["manager"] or None, user=params["user"] or None,
                                       location=params["location"] or None,
                                       unit_name=params["unit_kw"] or None,
@@ -2280,7 +2283,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not parsed.get("rows"):
                     return self._json({"error": "未识别到可入库的物品，请检查上传资料（可在解析预览的“文件解析情况”查看原因）"}, 400)
                 prep = prepare_groups(parsed, project_code=params["project_code"] or None,
-                                      date=params["date"] or None, dept=params["dept"] or None,
+                                      date=params["date"] or None, dept=params["dept"] or None, use_dept=params["use_dept"] or None,
                                       manager=params["manager"] or None, user=params["user"] or None,
                                       location=params["location"] or None,
                                       unit_name=unit_kw or None,
